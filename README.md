@@ -46,7 +46,7 @@ Exit code `0`: all selected source file entries were verified (or complete manif
 - **Missing / mismatched** — no matching path or bytes differ. Backup-only names are listed as **extra** without unnecessarily hashing their contents.
 - **Unreadable / uncertain** — an inaccessible file/directory, a changed file during hashing, link, different filesystem, detected offline placeholder, or shared file identity. They are never represented as verified.
 - **Excluded** — conservatively skips known credential filenames/directories and browser profiles without opening their contents, even if they happen to contain non-secret files. This is not exhaustive secret detection. Export bookmarks, app data and other non-secret material with the appropriate app. Never point the utility at unknown credential stores.
-- The comparison uses exact relative paths, including case. Empty directories, metadata, alternate data streams, ACLs and application-level database consistency are not verified. Close apps writing to the source before auditing; concurrent changes can evade metadata detection.
+- The comparison uses exact relative paths, including case. Empty directories, metadata, alternate data streams, ACLs and application-level database consistency are not verified. Close apps writing to the source before auditing; traversed directory metadata is rechecked, including the source after the backup scan, but concurrent changes can evade metadata detection. This is not an atomic filesystem snapshot.
 - A same-volume warning means the backup is on the same filesystem/volume. Separate volumes may still be on the same physical drive. Use a genuinely independent backup drive and open samples after restoring to a safe test location. No reset safety guarantee is made.
 - Only regular files in chosen folders are hashed in 1 MiB blocks. Symbolic links, junctions/reparse points, detected Windows offline/cloud placeholders and separate mounted filesystems are not traversed. Other cloud providers may expose placeholders as ordinary files; avoid auditing cloud-only data until independently copied. Cancellation occurs between files/blocks, but a blocked OS read may take time to return. No telemetry or automatic reports.
 
@@ -56,6 +56,6 @@ Exit code `0`: all selected source file entries were verified (or complete manif
 python -m unittest discover -s tests -v
 ```
 
-23 tests: Linux/Python 3.12 **22 passed**, one native window test skipped because the cloud runtime has no display. Real CLI entry points and synthetic file fixtures were tested (SHA-256, corruption, missing files, extra contents not read, credential exclusion, symlinks, hardlinks, file changes, cancellation, manifests, path protections). Native GUI rendering and Windows/macOS have not been verified here; a CI matrix is included.
+26 tests: Linux/Python 3.12 **25 passed**, one native window test skipped because the cloud runtime has no display. Real CLI entry points and synthetic file fixtures were tested (SHA-256, corruption, missing files, extra contents not read, credential exclusion, symlinks, hardlinks, file changes, cancellation, manifests, path protections). Native GUI rendering and Windows/macOS have not been verified here; a CI matrix is included.
 
 MIT license.

@@ -126,8 +126,21 @@ def safe_hash(path: Path, initial: os.stat_result, cancel=None) -> tuple[int,str
         os.close(fd)
 
 
-def scan(root: Path, cancel=None, progress: Optional[Callable[[str,int],None]]=None, wanted: Optional[set[str]]=None) -> tuple[dict[str,Record],int]:
+def recheck_directories(observed: dict, records: dict[str,Record], cancel=None):
+    for directory,(rel,baseline) in observed.items():
+        check_cancel(cancel)
+        try:
+            now = directory.lstat()
+            unchanged = stat.S_ISDIR(now.st_mode) and not reparse(now) and not offline_placeholder(now) and signature(now)==baseline
+        except OSError:
+            unchanged = False
+        if not unchanged:
+            records[rel] = Record(rel, 'uncertain', detail='Traversed directory changed or became inaccessible; close writing applications and retry.')
+
+
+def scan(root: Path, cancel=None, progress: Optional[Callable[[str,int],None]]=None, wanted: Optional[set[str]]=None, observed_dirs=None) -> tuple[dict[str,Record],int]:
     records = {}
+    observed = {} if observed_dirs is None else observed_dirs
     root_dev = root.stat().st_dev
     stack = [(root, '')]
     scanned = 0
@@ -140,6 +153,7 @@ def scan(root: Path, cancel=None, progress: Optional[Callable[[str,int],None]]=N
                 rel = prefix or '.'
                 records[rel] = Record(rel, 'uncertain', detail='Directory changed or filesystem differs; not traversed.')
                 continue
+            observed[directory] = (prefix or '.', signature(current))
             entries = sorted(directory.iterdir(), key=lambda p:p.name)
         except OSError:
             rel = prefix or '.'
@@ -175,6 +189,7 @@ def scan(root: Path, cancel=None, progress: Optional[Callable[[str,int],None]]=N
                 records[rel] = Record(rel, 'unreadable', detail='File could not be read.')
             except RuntimeError as err:
                 records[rel] = Record(rel, 'uncertain', detail=str(err))
+    recheck_directories(observed, records, cancel)
     return records, root_dev
 
 
@@ -196,11 +211,10 @@ def compare(source: dict[str,Record], backup: dict[str,Record], same_volume: Opt
         if src.state != 'hashed':
             state = src.state
             detail = 'Source: ' + src.detail
+        elif unknown_ancestor(path, backup):
+            state, detail = 'uncertain', 'Backup parent was not fully readable/traversed or changed.'
         elif dest is None:
-            if unknown_ancestor(path, backup):
-                state, detail = 'uncertain', 'Backup parent was not fully readable/traversed.'
-            else:
-                state, detail = 'missing', 'No corresponding backup file.'
+            state, detail = 'missing', 'No corresponding backup file.'
         elif dest.state != 'hashed':
             state, detail = dest.state, 'Backup: ' + dest.detail
         elif src.identity is not None and src.identity == dest.identity and src.identity[1] != 0:
@@ -234,9 +248,11 @@ def audit_pair(source: Path, backup: Path, cancel=None, progress=None) -> tuple[
     source, backup = root_path(source), root_path(backup)
     if overlapping(source, backup):
         raise ValueError('Source and backup must be separate, non-overlapping folders.')
-    src, src_dev = scan(source, cancel, (lambda p,n: progress('source',p,n)) if progress else None)
+    source_dirs = {}
+    src, src_dev = scan(source, cancel, (lambda p,n: progress('source',p,n)) if progress else None, observed_dirs=source_dirs)
     dst, dst_dev = scan(backup, cancel, (lambda p,n: progress('backup',p,n)) if progress else None,
                         {p for p,r in src.items() if r.state=='hashed'})
+    recheck_directories(source_dirs, src, cancel)
     return compare(src, dst, src_dev == dst_dev), create_manifest(src)
 
 
