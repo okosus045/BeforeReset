@@ -87,6 +87,26 @@ class AuditTests(unittest.TestCase):
     def test_detect_file_change(self):
         p=self.write(self.src,'file',b'old');before=p.stat();p.write_bytes(b'new!')
         with self.assertRaises(RuntimeError):br.safe_hash(p,before)
+    def test_directory_mutation_blocks_readiness(self):
+        for p in (self.src,self.dst):self.write(p,'file',b'same')
+        def progress(phase,path,n):
+            if phase=='source':self.write(self.src,'newfile',b'missing')
+        report,_=br.audit_pair(self.src,self.dst,progress=progress)
+        self.assertFalse(report['all_source_files_verified'])
+        self.assertTrue(any(r['path']=='.' and r['status']=='uncertain' for r in report['rows']))
+    def test_source_directory_mutation_during_backup(self):
+        for p in (self.src,self.dst):self.write(p,'file',b'same')
+        def progress(phase,path,n):
+            if phase=='backup':self.write(self.src,'newfile',b'missing')
+        report,_=br.audit_pair(self.src,self.dst,progress=progress)
+        self.assertFalse(report['all_source_files_verified'])
+    def test_backup_directory_mutation_blocks_readiness(self):
+        for p in (self.src,self.dst):self.write(p,'file',b'same')
+        def progress(phase,path,n):
+            if phase=='backup':self.write(self.dst,'newfile',b'extra')
+        report,_=br.audit_pair(self.src,self.dst,progress=progress)
+        self.assertFalse(report['all_source_files_verified'])
+        self.assertTrue(any(r['path']=='file' and r['status']=='uncertain' for r in report['rows']))
     def test_cli_checklist(self):self.assertIn('Game saves',self.cli('checklist').stdout)
 
 try:import tkinter as tk;import gui
