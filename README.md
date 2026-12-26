@@ -1,61 +1,26 @@
-# BeforeReset
+# BeforeReset 0.2.0
+Native Rust migration of a read-only backup checksum audit. Verify already copied source/backup folder pairs before considering a reset. No Python, erase/copy/reset/repair/upload action, network or background monitoring.
 
-**Preview 0.1.0** — [Download the complete source tree (ZIP)](BeforeReset-0.1.0-source.zip). Extract the archive before running the instructions below. The package includes tests and all nested files.
+[Русский README](README.ru.md)
 
+    cargo build --release --features gui
+    cargo run --features gui -- gui
+    cargo run -- audit --pair ./Documents /media/backup/Documents --pair ./Pictures /media/backup/Pictures --report audit.json
+    cargo run -- snapshot --source ./Documents --output documents.manifest.json
+    cargo run -- verify --manifest documents.manifest.json --backup /media/backup/Documents
+    cargo run -- checklist
+    cargo test --all-features --locked
 
-[Русский](README.ru.md)
+Run beforereset.exe gui from a Windows release build. Native egui window offers 1–16 pairs, source snapshot and manifest verification, background scan/progress/cancel, pair/status filters, explicit new report or selected-pair manifest export and self-attested manual checklist. No reset button. Keep reports outside audited folders.
 
-**Before you erase a computer or move to a new one, verify the files you already backed up.** BeforeReset reads explicitly selected source/backup folder pairs, streams SHA-256 checksums, and reports what matches, what is missing, what differs, and what could not be established. It does not erase, copy, reset, repair or upload anything.
+SHA-256 streamed in 1 MiB blocks for selected ordinary source files and corresponding exact relative backup files. Backup-only contents are not read. Missing, mismatched, unreadable/uncertain, excluded and extra evidence kept distinct. Symlink/junction/reparse, detected Windows offline/cloud placeholders, separate Unix mounted filesystems and non-Unicode/unsafe paths not traversed or read. File metadata and descriptor identity checked before/after; traversed directories and observed source files checked again after destination scan. Same file identity (e.g. hardlink) is uncertain, not independent backup. Same-volume warning when detectable; separate volumes still may share a physical drive. On manifest verification source-device independence and current source state unknown.
 
-## Desktop app
+Known credential/browser profile names, provider-token-shaped names and key extensions excluded before opening. Heuristic only, not comprehensive secret detection. Those report path components are masked; snapshot substitutes unique relative placeholders for known sensitive names. A saved excluded placeholder may not match the later observed backup name, so it remains unverified. Imported manifest details replaced by fixed descriptions; unsafe/duplicate paths rejected and hashed sensitive paths downgraded. Only the selected backup is enumerated: manifest paths are never used as filesystem destinations.
 
-Requires Python 3.10+ and Tk (included by standard Windows Python installations; Linux may require its distribution's Tk package).
+Bounds: 200,000 entries, depth 64, 64 GiB per hashed file, 512 GiB attempted bytes per scan, 128 MiB manifest/report JSON. Limits produce uncertainty, never verification. New-only streamed output outside audited folders; failed export can leave a newly-created partial file, never auto-deleted. Relative names and hashes can still identify data; review before sharing. Not an atomic snapshot, hardened adversarial filesystem sandbox or successful application restore proof. Close writing apps, copy to independent physical storage and test restored samples; no reset readiness guarantee. Empty folders, metadata, ACL, ADS and app database consistency not verified.
 
-```sh
-python gui.py
-```
+CLI: 0 all source file entries verified or complete snapshot written, 1 incomplete, 2 invalid input/error. No guarantee that it is safe to reset. MIT.
 
-1. Select an original folder (for example Documents) and the corresponding folder on your backup drive. Select folders, not the entire drive root.
-2. Add multiple folder pairs if needed, then select **Audit backups**.
-3. Review the matching count, issues, uncertainty and same-volume warnings. Filter results, select a row for details, and cancel at any time. The manual pre-reset checklist covers documents, media, game saves, browser bookmarks, applications and access recovery.
-4. Optionally export a report or the selected pair's manifest to a local file outside the audited folders. Filenames and hashes may be private; review before sharing.
+**Native 0.2.0 migration**: the prior Python 0.1.0 implementation remains available for rollback. The new build does not use Python at runtime. Windows runtime and visual GUI testing remain unverified.
 
-## CLI (standard library only)
-
-Compare current files with a corresponding backup:
-
-```sh
-python beforereset.py audit --pair ./Documents /media/backup/Documents --pair ./Pictures /media/backup/Pictures --report audit.json
-```
-
-Save a manifest before moving or resetting a device, then verify the backup against the manifest:
-
-```sh
-python beforereset.py snapshot --source ./Documents --output documents.manifest.json
-python beforereset.py verify --manifest documents.manifest.json --backup /media/backup/Documents
-python beforereset.py checklist
-```
-
-The manifest is a **point-in-time snapshot**, not proof that your current source hasn't changed. The `verify` command compares it against a selected backup folder and never interprets manifest paths as filesystem destinations. Existing export files are not overwritten. Move exports outside the compared folders.
-
-Exit code `0`: all selected source file entries were verified (or complete manifest written); `1`: incomplete verification; `2`: invalid inputs/setup/export error; `130`: cancelled by keyboard interrupt. A zero exit code does **not** mean it is safe to reset your device; inspect volume warnings and the manual checklist.
-
-## Results and limitations
-
-- **Verified** — current source and corresponding backup regular-file size/SHA-256 match.
-- **Missing / mismatched** — no matching path or bytes differ. Backup-only names are listed as **extra** without unnecessarily hashing their contents.
-- **Unreadable / uncertain** — an inaccessible file/directory, a changed file during hashing, link, different filesystem, detected offline placeholder, or shared file identity. They are never represented as verified.
-- **Excluded** — conservatively skips known credential filenames/directories and browser profiles without opening their contents, even if they happen to contain non-secret files. This is not exhaustive secret detection. Export bookmarks, app data and other non-secret material with the appropriate app. Never point the utility at unknown credential stores.
-- The comparison uses exact relative paths, including case. Empty directories, metadata, alternate data streams, ACLs and application-level database consistency are not verified. Close apps writing to the source before auditing; traversed directory metadata is rechecked, including the source after the backup scan, but concurrent changes can evade metadata detection. This is not an atomic filesystem snapshot.
-- A same-volume warning means the backup is on the same filesystem/volume. Separate volumes may still be on the same physical drive. Use a genuinely independent backup drive and open samples after restoring to a safe test location. No reset safety guarantee is made.
-- Only regular files in chosen folders are hashed in 1 MiB blocks. Symbolic links, junctions/reparse points, detected Windows offline/cloud placeholders and separate mounted filesystems are not traversed. Other cloud providers may expose placeholders as ordinary files; avoid auditing cloud-only data until independently copied. Cancellation occurs between files/blocks, but a blocked OS read may take time to return. No telemetry or automatic reports.
-
-## Tests
-
-```sh
-python -m unittest discover -s tests -v
-```
-
-26 tests: Linux/Python 3.12 **25 passed**, one native window test skipped because the cloud runtime has no display. Real CLI entry points and synthetic file fixtures were tested (SHA-256, corruption, missing files, extra contents not read, credential exclusion, symlinks, hardlinks, file changes, cancellation, manifests, path protections). Native GUI rendering and Windows/macOS have not been verified here; a CI matrix is included.
-
-MIT license.
+[Native 0.2.0 source archive](BeforeReset-0.2.0-native-source.zip)
